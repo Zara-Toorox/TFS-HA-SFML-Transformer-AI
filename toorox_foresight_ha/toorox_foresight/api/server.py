@@ -4,29 +4,24 @@ from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
-from pathlib import Path
 
 import httpx
-import orjson
 from fastapi import FastAPI
-from fastapi.responses import ORJSONResponse
 
 from .. import __codename__, __version__
 from ..astronomy import AstronomyEngine
 from ..config import TFSSettings, get_settings
 from ..data.sfml_reader import SFMLReader
 from ..data.state_db import StateDB
-from ..inference.engine import ForecastEngine
-from ..inference.lora_loader import AdapterStatus
-from ..inference.lora_loader import LoRALoader
+from ..kern.motor import KernEngine
+from ..kern.runner import create_kern_runner
+from ..kern.status import AdapterStatus, KernStatus
 from ..logging_setup import configure_logging, get_logger
 from ..physics.panel import PanelGroupConfig
-from ..security.model_crypto import resolve_base_checkpoint
-from ..training.runner import create_finetune_runner
-from ..weather.blender import WeatherBlender
+from ..security.model_crypto import hash_model_payload, resolve_base_checkpoint
 from .routes_admin import router as admin_router
 from .routes_forecast import router as forecast_router
+from .routes_insight import router as insight_router
 from .routes_quantiles import router as quantiles_router
 from .scheduler import ForecastScheduler
 from .state import AppState
@@ -138,61 +133,28 @@ async def _bootstrap(app: FastAPI) -> AppState:
 
     state.astronomy = AstronomyEngine(lat, lon)
 
-    state.blender = WeatherBlender(
-        latitude=lat,
-        longitude=lon,
-        state_db=state.state_db,
-        astronomy=state.astronomy,
-        open_meteo_url=settings.weather.open_meteo_url,
-        open_meteo_models=tuple(settings.weather.open_meteo_models),
-        brightsky_url=settings.weather.brightsky_url,
-        timeout_seconds=settings.weather.request_timeout_seconds,
-    )
-    await state.blender.initialize()
-
     base_ckpt = resolve_base_checkpoint(settings.base_model_dir)
-    state.lora_loader = LoRALoader(
-        base_checkpoint=base_ckpt,
-        lora_dir=settings.lora_dir,
-        lora_rank=settings.training.lora_rank,
-        lora_alpha=settings.training.lora_alpha,
-        lora_dropout=settings.training.lora_dropout,
-    )
-
-    state.engine = ForecastEngine(
-        architecture=settings.model,
-        physics_cfg=settings.physics,
-        base_checkpoint_path=base_ckpt,
-        blender=state.blender,
-        astronomy=state.astronomy,
-        sfml_reader=sfml,
-        state_db=state.state_db,
-        lora_loader=state.lora_loader,
-        device=None,
-    )
+    base_path = base_ckpt if base_ckpt.exists() and settings.use_base_model else None
+    base_hash = hash_model_payload(base_path) if base_path is not None else "no-base"
+    state.lora_loader = KernStatus(settings.kern_dir, base_hash, base_path is not None)
+    state.engine = KernEngine(settings.sfml.db_path, settings.kern_dir, base_path, state.state_db, base_hash)
     state.panel_groups = panel_groups
 
-    state.engine.load_model(instance_id="default")
     adapter_info = state.lora_loader.inspect("default")
+    state.engine._lora_status = adapter_info.status
     logger.info(
         "startup_notification",
         version=__version__,
         codename=__codename__,
         panel_groups=panel_groups.group_count,
-        base_model_path=str(base_ckpt),
-        base_model_hash=state.lora_loader.base_hash,
+        base_model_path=str(base_path),
+        base_model_hash=base_hash,
         adapter_status=adapter_info.status.value,
-        adapter_path=str(adapter_info.path),
+        kern_dir=str(settings.kern_dir),
     )
 
-    state.extras["finetune_runner"] = await create_finetune_runner(
-        settings=settings,
-        sfml_reader=sfml,
-        astronomy=state.astronomy,
-        lora_loader=state.lora_loader,
-        base_checkpoint=base_ckpt,
-        state_db=state.state_db,
-        engine=state.engine,
+    state.extras["finetune_runner"] = create_kern_runner(
+        settings.sfml.db_path, settings.kern_dir, base_path, state.state_db, base_hash
     )
 
     state.scheduler = ForecastScheduler(state)
@@ -200,7 +162,7 @@ async def _bootstrap(app: FastAPI) -> AppState:
     accepted, reason = state.scheduler.schedule_startup_finetune_if_needed()
     if accepted:
         logger.info("startup_notification_refinetune", status="queued", reason=reason)
-    elif adapter_info.status in (AdapterStatus.INVALIDATED, AdapterStatus.MISSING):
+    elif adapter_info.status != AdapterStatus.ACTIVE:
         logger.info(
             "startup_notification_refinetune",
             status="not_queued",
@@ -235,12 +197,12 @@ def create_app() -> FastAPI:
         title="Toorox ForeSight HA",
         description="Transformer-based solar forecast ensemble member",
         version=__version__,
-        default_response_class=ORJSONResponse,
         lifespan=lifespan,
     )
     app.include_router(forecast_router)
     app.include_router(quantiles_router)
     app.include_router(admin_router)
+    app.include_router(insight_router)
     return app
 
 

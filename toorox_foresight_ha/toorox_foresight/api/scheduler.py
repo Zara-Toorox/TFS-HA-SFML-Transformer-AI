@@ -7,15 +7,15 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.date import DateTrigger
 
 from ..astronomy import AstronomyEngine
-from ..inference.lora_loader import AdapterStatus
+from ..kern.status import AdapterStatus
 from ..logging_setup import get_logger
 from .runtime_context import refresh_panel_groups_from_sfml
 from .state import AppState
@@ -85,7 +85,7 @@ class ForecastScheduler:
             return False, "lora loader missing"
 
         info = self._state.lora_loader.inspect("default")
-        if info.status not in (AdapterStatus.INVALIDATED, AdapterStatus.MISSING):
+        if info.status == AdapterStatus.ACTIVE:
             return False, f"adapter status {info.status.value}"
 
         accepted, reason = self.schedule_immediate_finetune(force=False)
@@ -191,9 +191,11 @@ class ForecastScheduler:
         self._forecast_in_progress = True
         try:
             panel_groups = await refresh_panel_groups_from_sfml(self._state)
-            result = await self._state.engine.run_forecast(panel_groups)
-            self._state.last_result = result
-            self._state.last_result_at = result.generated_at
+            lock = self._state.extras.setdefault("forecast_lock", asyncio.Lock())
+            async with lock:
+                result = await self._state.engine.run_forecast(panel_groups)
+                self._state.last_result = result
+                self._state.last_result_at = result.generated_at
             logger.info(
                 "scheduled_forecast_complete",
                 total_p50=result.total_kwh_p50,

@@ -6,8 +6,8 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
+from ..kern.motor import ForecastResult
 from .forecast_cache import get_or_refresh_forecast
-from ..inference.engine import ForecastResult
 from .schemas import (
     ForecastQuantilesResponse,
     GroupQuantiles,

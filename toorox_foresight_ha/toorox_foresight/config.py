@@ -142,6 +142,8 @@ class TFSSettings(BaseSettings):
     state_dir: Path = Path(os.environ.get("TFS_STATE_DIR", "/config/toorox_foresight_ha"))
     model_dir: Path = Path(os.environ.get("TFS_MODEL_DIR", "/app/models"))
 
+    use_base_model: bool = True
+
     api_host: str = "0.0.0.0"
     api_port: int = 8780
 
@@ -153,12 +155,13 @@ class TFSSettings(BaseSettings):
     physics: PhysicsConfig = Field(default_factory=PhysicsConfig)
 
     @property
-    def state_db_path(self) -> Path:
-        return self.state_dir / "tfs.db"
+    def kern_dir(self) -> Path:
+        """Own data folder of the attention core; the former LoRA state stays untouched."""
+        return self.state_dir / "kern"
 
     @property
-    def lora_dir(self) -> Path:
-        return self.state_dir / "lora"
+    def state_db_path(self) -> Path:
+        return self.kern_dir / "tfs.db"
 
     @property
     def base_model_dir(self) -> Path:
@@ -186,9 +189,11 @@ def load_settings() -> TFSSettings:
             settings.timing.finetune_time = options["finetune_time"]
         if "auto_finetune" in options:
             settings.timing.auto_finetune = bool(options["auto_finetune"])
+        if "use_base_model" in options:
+            settings.use_base_model = bool(options["use_base_model"])
 
     settings.state_dir.mkdir(parents=True, exist_ok=True)
-    settings.lora_dir.mkdir(parents=True, exist_ok=True)
+    settings.kern_dir.mkdir(parents=True, exist_ok=True)
 
     return settings
 

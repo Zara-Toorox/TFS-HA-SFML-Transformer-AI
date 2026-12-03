@@ -1,185 +1,93 @@
-# Toorox ForeSight HA — Phoenix V2
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Zara-Toorox/Solar-Forecast-ML/main/pictures/readme_header_hubble.png" alt="Solar Forecast ML powered by Hubble local AI" width="100%">
+</p>
 
-Welcome to Toorox ForeSight HA.
+<h1 align="center">Toorox ForeSight HA — Phoenix V4</h1>
 
-TFS is the first transformer-based forecast service in the Toorox solar stack
-and is delivered as a Home Assistant add-on. It extends the existing Solar
-Forecast ML Hubble AI Stack with a pretrained 4-head Transformer AI and is
-designed as an operational ensemble component. TFS is not intended to operate
-as a standalone forecast service.
+<p align="center">
+  <strong>A transformer that learns your roof —<br>the attention model for Solar Forecast ML, running on your own hardware</strong>
+</p>
 
-## Hardware
+<p align="center">
+  <em>Your data. Your property.<br>
+  Nothing leaves your Home Assistant. No cloud, no external AI, no internet connection needed.</em>
+</p>
 
-Recommended practical split:
+<p align="center">
+  <a href="https://github.com/Zara-Toorox/TFS-HA-SFML-Transformer-AI"><img src="https://img.shields.io/badge/version-60.0.2-blue.svg" alt="Version"></a>
+  <a href="https://github.com/Zara-Toorox/TFS-HA-SFML-Transformer-AI"><img src="https://img.shields.io/badge/codename-Phoenix%20V4-purple.svg" alt="Codename"></a>
+  <a href="https://www.home-assistant.io/addons/"><img src="https://img.shields.io/badge/HA%20Add--on-Repository-41BDF5.svg" alt="HA Add-on"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Proprietary%20Non--Commercial-green.svg" alt="License"></a>
+  <img src="https://img.shields.io/badge/platform-x86__64-lightgrey.svg" alt="Platform">
+</p>
 
-- Home Assistant host:
-  - runtime inference
-  - forecast serving
-  - LoRA finetuning
-- dedicated GPU host:
-  - larger model experiments
-  - checkpoint evaluation
-  - longer offline training runs
+<p align="center">
+  <strong>Fuel my late-night ideas with a coffee? I'd really appreciate it — it keeps this project running.</strong>
+</p>
 
-The current project layout intentionally keeps runtime operation lightweight and
-separates heavier model work from the production add-on.
+<p align="center">
+  <a href="https://ko-fi.com/Q5Q41NMZZY" target="_blank"><img height="36" style="border:0px;height:36px;" src="https://ko-fi.com/img/githubbutton_sm.svg" border="0" alt="Buy Me a Coffee"></a>
+</p>
 
-## Finetune
+---
 
-Finetuning is intended as a lightweight site-specific recalibration step, not
-as full retraining of the base model.
+## A second opinion that knows your roof
 
-Current operational profile from the code:
+SFML already forecasts your solar production. ForeSight looks at the same day from a different angle: an attention model sees all your panel groups and all hours of the day at once — and learns how *your* plant really behaves.
 
-- maximum `20` epochs
-- early stopping patience `5`
-- minimum dataset size `50` samples
-- validation split `20 %`
-- LoRA rank `8`
+The result goes straight into SFML: an hourly forecast for today, tomorrow and the day after, per panel group, with P10 / P50 / P90. No setup, no sensors to map — ForeSight takes everything from SFML.
 
-Practical guidance:
+- **Learns your plant.** It starts from your SFML history and keeps learning every night.
+- **Learns only from clean hours.** Export limits, battery-full curtailment, MPPT throttling and clipping are left out. Snow and frost are learned.
+- **Knows its own uncertainty.** The P10–P90 band is calibrated from its own past errors.
+- **Small and quick.** The base model weighs less than 300 KB. On my test system (Intel i7-6500U) the first learning took three and a half minutes.
 
-- finetune is designed as a short operational job
-- typical runs should be measured in minutes, not many hours
-- actual duration depends mainly on:
-  - number of available samples
-  - host CPU performance
-  - storage performance
-  - current early-stopping behavior
+---
 
-Typical commands:
+## Is it right for you?
 
-```bash
-python scripts/finetune.py
-python scripts/finetune.py --force
-```
+**Required:** Solar Forecast ML, running with at least 5 days of history, and Home Assistant on x86-64.
 
-## Purpose
+**Not supported:** ARM devices — Raspberry Pi, Home Assistant Green and Yellow.
 
-TFS adds a learned forecast component on top of the existing deterministic and
-statistical forecast stack.
+**Resources:** about 300 MB RAM at rest, up to about 650 MB while learning. Learning uses two CPU cores — once for a few minutes on first start, then a short run each night.
 
-The runtime focuses on:
+---
 
-- robust short- and mid-range solar forecasting
-- quantile output (`p10`, `p50`, `p90`) for downstream uncertainty handling
-- site-specific adaptation through LoRA finetuning
-- integration into the existing SFML and Home Assistant environment
+## Installation
 
-TFS is especially useful in conditions where pure physics or standard models
-tend to become less reliable, such as diffuse light, shifting cloud fields, or
-more complex shading situations.
+1. **Settings → Add-ons → Add-on Store → ⋮ → Repositories**
+2. Add `https://github.com/Zara-Toorox/TFS-HA-SFML-Transformer-AI`
+3. Install **Toorox ForeSight HA** and start it
 
-## Runtime Overview
+On first start ForeSight learns from your SFML history. Until it has finished, SFML simply uses its own forecast. After that SFML picks up ForeSight automatically.
 
-At runtime, TFS combines:
+---
 
-- historical production and weather context from SFML
-- blended forecast weather data
-- astronomy and panel geometry context
-- a frozen Phoenix base model
-- an optional customer-specific LoRA adapter
-- physics-based post-processing and plausibility guards
+## Your data stays yours
 
-Forecast runs and quantiles are persisted in the TFS state database and exposed
-through a compact internal API.
+**Local AI only.** Learning and forecasting run inside your own Home Assistant. No cloud language models, no external AI services.
 
-## Model Profile
+**No telemetry, no analytics, no tracking.** I cannot see whether you installed it, how you use it or what your system produces.
 
-Current Phoenix V2 runtime profile:
+**No internet needed.** ForeSight reads weather and production from SFML. It makes no external requests of its own.
 
-- transformer-based sequence model
-- 168 hours historical context
-- 72 hours forecast horizon
-- quantile output: `p10`, `p50`, `p90`
-- gain-learning relative to a physics baseline
-- LoRA-based site-specific adaptation with a frozen base model
-- verified parameter count: `11,906,051`
+---
 
-The exact internal implementation details are intentionally not fully disclosed
-here.
+## Protected code
 
-## Main Settings
+The core of ForeSight is protected with PyArmor, the base model is AES-256 encrypted. The reasons: preventing the source from being used for AI training without permission, protecting work that took considerable effort, and responding to code having been copied into commercial products in the past.
 
-The runtime is configured through add-on options and `TFS_*` environment
-variables.
+ForeSight is free for personal use and the source is available to read. Developers with a serious interest can get the complete code on request. Protection does not change behaviour — the add-on works exactly like an unprotected build.
 
-Most relevant operational settings:
+---
 
-- location:
-  - `latitude`
-  - `longitude`
-  - `timezone`
-- forecast schedule:
-  - `forecast_times`
-- nightly finetune time:
-  - `finetune_time`
-- automatic finetune:
-  - `auto_finetune`
-- log level:
-  - `log_level`
-- model and state paths:
-  - `TFS_MODEL_DIR`
-  - `TFS_STATE_DIR`
+## Licence and credits
 
-Important current default behavior:
+Proprietary Non-Commercial — free for personal and educational use. See [LICENSE](LICENSE).
 
-- forecast cache TTL: `6h`
-- nightly finetune enabled by default
-- finetune uses early stopping
-- base model and LoRA state are managed separately
+**Developer:** [Zara-Toorox](https://github.com/Zara-Toorox)
 
-## API
+Thanks to the simon42 community for testing, feedback and discussion.
 
-```text
-GET  /health
-POST /api/forecast/run?forecast_type=sfml
-GET  /api/forecast/quantiles?date=YYYY-MM-DD
-POST /api/lora/refinetune[?force=true]
-GET  /api/admin/status
-```
-
-Intended use:
-
-- `/health` for add-on health and version checks
-- `/api/forecast/run` for the SFML-facing forecast contract
-- `/api/forecast/quantiles` for quantile-aware downstream consumers
-- `/api/lora/refinetune` for manual recalibration
-- `/api/admin/status` for runtime and adapter state inspection
-
-The add-on listens internally on port `8780`.
-
-## Data Sources
-
-TFS currently uses:
-
-- SFML production and historical weather data in read-only mode
-- forecast weather data from:
-  - Open-Meteo
-  - BrightSky
-
-Runtime output is written into the TFS state area, especially:
-
-- forecast runs
-- hourly quantiles
-- adapter and runtime state
-
-## Deployment Notes
-
-TFS is packaged as a Home Assistant add-on.
-
-Relevant runtime paths:
-
-- base models:
-  - `/app/models/base`
-- LoRA adapters:
-  - `/config/toorox_foresight_ha/lora`
-- TFS state database:
-  - `/config/toorox_foresight_ha/tfs.db`
-
-Release builds use the protected staging path and ship encrypted base-model
-artifacts for runtime loading.
-
-## License
-
-Proprietary. © 2026 Zara-Toorox.
+[Website](https://solarforecastml.com/en/) · [simon42 Community](https://community.simon42.com/t/ueber-die-kategorie-einrichtung-hilfe/79817) · [Issues](https://github.com/Zara-Toorox/TFS-HA-SFML-Transformer-AI/issues)

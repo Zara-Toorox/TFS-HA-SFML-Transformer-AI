@@ -41,7 +41,8 @@ WORKDIR /app
 
 COPY ./requirements.txt /app/requirements.txt
 
-RUN pip3 install --break-system-packages \
+RUN pip3 install --break-system-packages --upgrade pip==26.3 \
+    && pip3 install --break-system-packages \
         --extra-index-url https://download.pytorch.org/whl/cpu \
         -r /app/requirements.txt
 

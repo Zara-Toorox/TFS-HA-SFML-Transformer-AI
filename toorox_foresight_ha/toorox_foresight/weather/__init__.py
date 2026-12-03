@@ -1,11 +1,5 @@
-"""Weather pipeline — multi-source blend, cloud-type classifier, cache. @zara"""
+"""Cloud-type classifier compatible with SFML's vocabulary. @zara"""
 
-from .blender import WeatherBlender, WeatherPoint
 from .cloud_classifier import CloudType, classify_cloud_type
 
-__all__ = [
-    "CloudType",
-    "WeatherBlender",
-    "WeatherPoint",
-    "classify_cloud_type",
-]
+__all__ = ["CloudType", "classify_cloud_type"]

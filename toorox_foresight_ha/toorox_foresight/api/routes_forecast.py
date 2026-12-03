@@ -7,13 +7,14 @@ Implements the endpoints SFML expects:
 
 from __future__ import annotations
 
+import contextlib
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from .. import __codename__, __version__
-from ..inference.engine import ForecastResult
-from .forecast_cache import get_or_refresh_forecast
+from ..kern.motor import ForecastResult
+from .forecast_cache import get_or_refresh_forecast, kern_ready
 from .schemas import (
     ForecastResponseSFML,
     GroupKwhP50,
@@ -34,8 +35,10 @@ async def health(request: Request) -> HealthResponse:
         lora_status = state.engine._lora_status.value if state.engine._lora_status else "unknown"
     if state.lora_loader is not None:
         base_hash = state.lora_loader.base_hash
+        with contextlib.suppress(Exception):
+            lora_status = state.lora_loader.inspect("default").status.value
     return HealthResponse(
-        status="ok",
+        status="ok" if kern_ready(state) else "cold_start",
         version=__version__,
         codename=__codename__,
         lora_status=lora_status,

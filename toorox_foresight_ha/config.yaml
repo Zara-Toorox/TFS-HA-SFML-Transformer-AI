@@ -1,11 +1,23 @@
 name: Toorox ForeSight HA
-version: "56.0.0"
+version: "60.0.2"
 slug: toorox_foresight_ha
 description: >-
   Transformer-based solar forecast side-kick for Solar Forecast ML.
   Delivers 72h P10/P50/P90 quantile forecasts per panel group,
   specialized for complex weather and shadow scenarios.
 changelog: |-
+  ## 60.0.2
+  - New forecast core: an attention model over all panel groups and hours of a day. It learns from this plant's own history in Solar Forecast ML and keeps learning every night. It replaces the previous model and its adapter.
+  - First start: the add-on learns once from the existing Solar Forecast ML history. This takes a few minutes and uses about two CPU cores. Until then Solar Forecast ML uses its own forecast. At least 5 days of history are needed.
+  - The core reads weather, provider forecasts, panel geometry and actual yields from Solar Forecast ML. The add-on no longer fetches weather itself.
+  - Hours that Solar Forecast ML excludes from learning (export limits, battery-full curtailment, MPPT throttling, clipping) are not learned. Snow and frost are learned.
+  - The P10-P90 band is calibrated from the model's own past errors. Until enough errors are collected, the band is wider.
+  - A base model trained on several plants is shipped encrypted as the starting point. It can be switched off with the option `use_base_model`.
+  - Learned data is now stored in `toorox_foresight_ha/kern/`. Data of the previous model is no longer used.
+  - Only amd64 (x86-64) is supported. aarch64 (Raspberry Pi) is no longer supported.
+  - Updated all libraries. This closes known security issues in several components, including cryptography. The orjson dependency was removed.
+  ## 60.0.0
+  - The add-on now opens its database only once per start. Stopping or restarting it no longer hangs on a leftover database connection.
   ## 56.0.0
   - Nightly model training now runs in a separate process. Its memory is released when training ends, so the add-on no longer keeps several GB after the night run.
   ## 50.0.0
@@ -31,7 +43,6 @@ changelog: |-
 url: "https://github.com/Zara-Toorox/TFS-HA-SFML-Transformer-AI"
 arch:
   - amd64
-  - aarch64
 startup: services
 boot: auto
 init: false
@@ -49,6 +60,7 @@ options:
     - "sunrise-45"
   finetune_time: "23:30"
   auto_finetune: true
+  use_base_model: true
 schema:
   latitude: float?
   longitude: float?
@@ -57,3 +69,4 @@ schema:
     - str
   finetune_time: str
   auto_finetune: bool
+  use_base_model: bool?
